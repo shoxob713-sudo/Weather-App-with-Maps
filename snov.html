@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="uz">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Xaritali Ob-Havo Ilovasi</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #1e3c72, #2a5298);
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+
+    .container {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(15px);
+      border-radius: 20px;
+      padding: 25px;
+      width: 100%;
+      max-width: 450px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    /* QIDIRUV INPUTI */
+    .search-box {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    input {
+      flex: 1;
+      padding: 12px 15px;
+      border: none;
+      border-radius: 10px;
+      outline: none;
+      font-size: 16px;
+      background: rgba(255, 255, 255, 0.2);
+      color: #fff;
+    }
+
+    input::placeholder {
+      color: #ddd;
+    }
+
+    button {
+      padding: 12px 20px;
+      border: none;
+      background: #00cec9;
+      color: #fff;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 16px;
+      transition: 0.2s;
+    }
+
+    button:hover {
+      background: #81ecec;
+    }
+
+    /* OB-HAVO MA'LUMOTLARI */
+    .weather-info {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 28px;
+    }
+
+    .temp {
+      font-size: 50px;
+      font-weight: bold;
+      margin: 10px 0;
+    }
+
+    .status {
+      font-size: 18px;
+      color: #dfe6e9;
+    }
+
+    /* XARITA BLOKI */
+    #map {
+      height: 220px;
+      width: 100%;
+      border-radius: 15px;
+      box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="container">
+    <div class="search-box">
+      <input type="text" id="cityInput" placeholder="Shahar nomini inglizcha yozing..." value="Tashkent">
+      <button id="searchBtn">Qidirish</button>
+    </div>
+
+    <div class="weather-info">
+      <h2 id="cityName">Toshkent</h2>
+      <div class="temp" id="tempText">--°C</div>
+      <div class="status" id="statusText">Yuklanmoqda...</div>
+    </div>      
+
+    <div id="map"></div>
+  </div> 
+
+  <script>
+    // 1. Xaritani dastlab Toshkent koordinatasi bilan yaratamiz
+    let map = L.map('map').setView([41.2646, 69.2163], 10);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+    let marker = L.marker([41.2646, 69.2163]).addTo(map);
+
+    // 2. Asosiy Qidiruv Funksiyasi
+    async function getWeatherByCity() {
+      const cityName = document.getElementById("cityInput").value.trim();
+      if (!cityName) return alert("Shahar nomini kiriting!");
+
+      try {
+        // A) Shahar nomini koordinataga aylantirish (Geocoding API)
+        const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${cityName}&count=1&language=en&format=json`;
+        const geoRes = await fetch(geoUrl);
+        const geoData = await geoRes.json();
+
+        if (!geoData.results) {
+          alert("Shahar topilmadi! To'g'ri yozganingizga ishonch hosil qiling.");
+          return;
+        }
+
+        const { latitude, longitude, name, country } = geoData.results[0];
+
+        // B) Olingan koordinata orqali Ob-havoni aniqlash (Weather API)
+        const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code`;
+        const weatherRes = await fetch(weatherUrl);
+        const weatherData = await weatherRes.json();
+
+        // C) Ekranni yangilash (Matnlarni o'zgartirish)
+        document.getElementById("cityName").textContent = `${name}, ${country}`;
+        document.getElementById("tempText").textContent = `${Math.round(weatherData.current.temperature_2m)}°C`;
+
+        // Ob-havo holati kodini tekshirish
+        const code = weatherData.current.weather_code;
+        let status = "Ochiq havo ☀️";
+        if (code >= 1 && code <= 3) status = "Bulutli ☁️";
+        else if (code >= 51 && code <= 67) status = "Yomg'ir 🌧️";
+        else if (code >= 71 && code <= 77) status = "Qor yog'moqda ❄️";
+        else if (code >= 95) status = "Momaqaldiroq ⚡";
+        document.getElementById("statusText").textContent = status;
+
+        // D) Xaritani o'sha shaharga ko'chirish va markerni yangilash
+        map.setView([latitude, longitude], 10);
+        marker.setLatLng([latitude, longitude]);
+
+      } catch (error) {
+        console.error("Xatolik yuz berdi:", error);
+      }
+    }
+
+    // Tugma bosilganda yoki Enter bosilganda qidirish
+    document.getElementById("searchBtn").addEventListener("click", getWeatherByCity);
+    document.getElementById("cityInput").addEventListener("keypress", (e) => {
+      if (e.key === "Enter") getWeatherByCity();
+    });
+
+    // Sayt ilk bor ochilganda Toshkentni yuklash
+    getWeatherByCity();
+  </script>
+</body>
+
+</html> 
